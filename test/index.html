@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Lunch tests</title>
+<h1>Database tests</h1>
+<p><a href="play.html">Play with a throwaway database</a></p>
+<pre id="out"></pre>
+<script type="module">
+import { start, users } from "./fake-supabase.js";
+
+const out = document.getElementById("out");
+const [admin, stranger] = users;
+const anyone = null; // no login
+const phone = "00000000-0000-0000-0000-0000000000a1";
+const laptop = "00000000-0000-0000-0000-0000000000b2";
+let failed = 0;
+
+const same = (a, b) => {
+  a = JSON.stringify(a); b = JSON.stringify(b);
+  if (a !== b) throw Error(`got ${a}, expected ${b}`);
+};
+const refused = async (promise, part) => {
+  let message;
+  try { await promise; } catch (e) { message = e.message; }
+  if (!message || !message.includes(part)) throw Error(`expected refusal "${part}", got ${message}`);
+};
+async function test(name, run) {
+  try {
+    const db = await start("2026-12-29"); // a Tuesday
+    await run(db, (await db.rpc(anyone, "get_today", { p_device: phone })).date);
+    out.textContent += `ok    ${name}\n`;
+  } catch (e) {
+    failed++;
+    out.textContent += `FAIL  ${name}: ${e.message}\n`;
+  }
+}
+const serve = (db, p_date, p_name, p_category, p_words = "", p_main = "dish") =>
+  db.rpc(admin, "save_lunch", { p_date, p_name, p_category, p_main, p_words });
+// picks: "Fish", ["Fish", "Meat"] or { Fish: "Fried cod" }
+const guess = (db, p_name, picks, p_device = phone) => db.rpc(anyone, "save_guess", { p_name, p_device,
+  p_guesses: typeof picks === "string" ? { [picks]: `${p_name} dish ${picks}` }
+    : Array.isArray(picks) ? Object.fromEntries(picks.map((c) => [c, `${p_name} dish ${c}`])) : picks });
+const pastGuess = (db, date, name, category) => db.pg.query(
+  "insert into public.guesses (date, name, category, device, dish) values ($1, $2, $3, $4, 'Dish')", [date, name, category, phone]);
+const players = async (db, p_device = phone) => (await db.rpc(anyone, "get_today", { p_device })).players;
+const find = (db, args) => db.rpc(admin, "search_dishes", args);
+const names = async (db, args) => (await find(db, args)).map((d) => d.name);
+
+await test("schema asks for the admin user first", async (db) => {
+  if (!db.early.includes("exactly one user")) throw Error(db.early);
+});
+
+await test("only the admin gets past guessing", async (db, today) => {
+  const p_date = today;
+  for (const [fn, args] of [["get_day", { p_date }],
+    ["save_lunch", { p_date, p_name: "x", p_category: "Meat", p_main: "x", p_words: "" }],
+    ["mark_guess", { p_date, p_name: "x", p_right: true }], ["remove_lunch", { p_date }],
+    ["remove_guess", { p_date, p_name: "x" }], ["delete_dish", { p_id: 1 }],
+    ["edit_dish", { p_id: 1, p_name: "x", p_category: "Meat", p_words: "" }]]) {
+    await refused(db.rpc(anyone, fn, args), "permission denied");
+    await refused(db.rpc(stranger, fn, args), "not the admin");
+  }
+  await refused(db.rpc(admin, "add_words", { p_dish: 1, p_words: "x" }), "permission denied");
+  for (const table of ["admins", "dishes", "search_words", "servings", "guesses", "player_colors", "lunches", "results"])
+    for (const role of ["anon", "authenticated"])
+      await refused(db.as(role, admin.id, `select * from public.${table}`), "permission denied");
+});
+
+const cats = (list) => list.map((x) => x.picks && x.picks.map((p) => p.category).join("+"));
+
+await test("guesses: hidden, changeable only by their owner, locked on reveal", async (db, today) => {
+  await guess(db, "Anna", ["Meat", "Vegetable"]);
+  await guess(db, " anna ", "Fish"); // replaces both
+  await guess(db, "Bo", "Meat", laptop);
+  await refused(guess(db, "ANNA", "Vegetable", laptop), "from another device");
+  const seen = await players(db, laptop);
+  same(seen.map((p) => [p.name, p.guessed, p.mine]), [["anna", true, false], ["Bo", true, true]]);
+  same(cats(seen), [null, "Meat"]);
+  same(cats((await db.rpc(admin, "get_day", { p_date: today })).guesses), [null, null]);
+  same(cats((await db.rpc(admin, "get_history"))[0].guesses), [null, null]);
+  await serve(db, today, "Salmon", "Fish");
+  same(cats(await players(db, laptop)), ["Fish", "Meat"]);
+  same((await players(db, laptop)).map((p) => [p.points, p.today]), [[1, 1], [0, 0]]);
+  await refused(guess(db, "Bo", "Fish", laptop), "locked");
+  await db.rpc(admin, "remove_lunch", { p_date: today });
+  await guess(db, "Bo", ["Fish", "Meat"], laptop);
+  await db.rpc(admin, "remove_guess", { p_date: today, p_name: "BO" });
+  same((await players(db)).map((p) => p.name), ["anna"]);
+  await refused(guess(db, " ", "Fish"), "Enter your name");
+  for (const bad of ["Dessert", {}, null, { Fish: "", Dessert: "" }])
+    await refused(guess(db, "Cim", bad), "Choose meat");
+  for (let i = 0; i < 29; i++) await guess(db, "p" + i, ["Fish", "Meat", "Vegetable"]);
+  await refused(guess(db, "one more", "Fish"), "from 30 people");
+  await guess(db, "Anna", "Meat"); // changing one still works when full
+});
+
+await test("a right day gives 1 point, however many picks", async (db, today) => {
+  await guess(db, "One", "Fish");
+  await guess(db, "Two", ["Fish", "Meat"]);
+  await guess(db, "Three", ["Vegetable", "Fish", "Meat"]);
+  await guess(db, "Wrong", ["Vegetable", "Meat"]);
+  await serve(db, today, "Salmon", "Fish");
+  same((await players(db)).map((p) => [p.name, p.points, p.hits, p.played]),
+    [["One", 1, 1, 1], ["Three", 1, 1, 1], ["Two", 1, 1, 1], ["Wrong", 0, 0, 1]]);
+  same(cats(await players(db)), ["Fish", "Meat+Fish+Vegetable", "Meat+Fish", "Meat+Vegetable"]);
+  same((await db.rpc(anyone, "get_highscore")).map((s) => [s.place, s.name, s.points]),
+    [[1, "One", 1], [1, "Three", 1], [1, "Two", 1]]);
+});
+
+await test("a dish for each pick: required and hidden until reveal", async (db, today) => {
+  await guess(db, "Anna", { Fish: "Fried cod" });
+  await guess(db, "Anna", { Fish: "  Grilled   salmon ", Meat: "Stew" });
+  const dishes = (list) => list.map((x) => x.picks && x.picks.map((p) => p.dish));
+  same(dishes(await players(db, phone)), [["Stew", "Grilled salmon"]]);
+  for (const empty of ["", "  ", null])
+    await refused(guess(db, "Anna", { Fish: "Cod", Meat: empty }), "Meat: enter a dish.");
+  same(dishes(await players(db, laptop)), [null]);
+  await refused(guess(db, "Cim", { Fish: "x".repeat(121) }), "under 120");
+  await serve(db, today, "Salmon", "Fish");
+  same(dishes(await players(db, laptop)), [["Stew", "Grilled salmon"]]);
+  same(dishes((await db.rpc(admin, "get_history"))[0].guesses), [["Stew", "Grilled salmon"]]);
+});
+
+await test("nobody can guess the same dish on the same day", async (db, today) => {
+  await guess(db, "Anna", { Fish: "Salmon" });
+  await refused(guess(db, "Bo", { Fish: "  SALMON " }, laptop), "Fish: SALMON is already guessed");
+  await refused(guess(db, "Bo", { Meat: "Stew", Vegetable: "salmon" }, laptop), "already guessed");
+  await refused(guess(db, "Bo", { Meat: "Stew", Fish: "stew" }, laptop), "Fish: you have already written stew.");
+  same((await players(db)).map((p) => p.name), ["Anna"]);
+  await guess(db, "Bo", { Fish: "Salmon with dill" }, laptop);
+  await refused(guess(db, "Bo", { Fish: "Salmon" }, laptop), "already guessed");
+  same((await players(db, laptop))[1].picks, [{ dish: "Salmon with dill", category: "Fish" }]); // kept
+  await guess(db, "Anna", { Fish: "Salmon", Meat: "Stew" }); // your own does not count
+  await guess(db, "Anna", { Fish: "Cod" });
+  await guess(db, "Bo", { Fish: "Salmon" }, laptop); // free again
+  await db.setToday("2026-12-30");
+  await guess(db, "Cim", { Fish: "Salmon" });
+});
+
+await test("all problems are reported together", async (db) => {
+  await guess(db, "Anna", { Fish: "Salmon", Meat: "Stew" });
+  const all = async (...args) => { try { await guess(db, ...args); } catch (e) { return e.message.split("\n"); } };
+  same(await all("Bo", { Vegetable: "", Fish: "salmon", Meat: "Stew" }, laptop),
+    ["Meat: Stew is already guessed today.", "Fish: salmon is already guessed today.", "Vegetable: enter a dish."]);
+  same(await all(" ", { Meat: "", Fish: "Cod" }, laptop), ["Enter your name.", "Meat: enter a dish."]);
+  same(await all("x".repeat(31), { Meat: "y".repeat(121) }, laptop),
+    ["Keep your name under 30 characters.", "Meat: keep the dish under 120 characters."]);
+  same((await players(db)).map((p) => p.name), ["Anna"]); // nothing half saved
+});
+
+await test("everyone can see the history and dishes, but not hidden guesses", async (db, today) => {
+  await guess(db, "Anna", { Fish: "Cod" });
+  for (const who of [anyone, stranger, admin]) {
+    same((await db.rpc(who, "get_history")).map((d) => [d.dish, d.guesses[0].name, d.guesses[0].picks]), [[null, "Anna", null]]);
+    same(await db.rpc(who, "search_dishes", { p_q: "cod" }), []);
+  }
+  await serve(db, today, "Baked cod", "Fish");
+  same((await db.rpc(anyone, "get_history"))[0].guesses[0].picks, [{ dish: "Cod", category: "Fish" }]);
+  same((await db.rpc(anyone, "search_dishes", { p_q: "cod" })).map((d) => d.name), ["Baked cod"]);
+});
+
+await test("only Monday to Thursday", async (db) => {
+  for (const day of ["2027-01-01", "2027-01-02", "2027-01-03"]) {
+    await db.setToday(day);
+    await refused(guess(db, "Anna", "Fish"), "Monday to Thursday");
+    await refused(serve(db, day, "Pie", "Meat"), "Monday to Thursday");
+  }
+  for (const day of ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"]) {
+    await db.setToday(day);
+    await guess(db, "Anna", "Fish");
+    await serve(db, day, "Pie", "Meat");
+  }
+});
+
+await test("everyone keeps their own color", async (db, today) => {
+  for (const name of ["Cim", "Anna", "Bo"]) await guess(db, name, "Fish");
+  const colors = (list) => Object.fromEntries(list.map((p) => [p.name.toLowerCase(), p.color]).sort());
+  const expected = { anna: 2, bo: 3, cim: 1 };
+  same(colors(await players(db)), expected);
+  await db.setToday("2026-12-30");
+  await guess(db, "ANNA", "Fish");
+  await serve(db, today, "Salmon", "Fish");
+  same(colors(await players(db)), expected);
+  same(colors(await db.rpc(anyone, "get_highscore")), expected);
+  same(colors((await db.rpc(admin, "get_day", { p_date: today })).guesses), expected);
+});
+
+await test("the main ingredient decides, and the admin can overrule", async (db, today) => {
+  await guess(db, "Anna", { Fish: "Fried COD with peas" });
+  await guess(db, "Bo", { Fish: "Salmon", Meat: "Cod" }); // cod, but not as fish
+  await guess(db, "Cim", { Fish: "Shrimp soup" });
+  await guess(db, "Dan", { Meat: "Stew" });
+  await refused(db.rpc(admin, "mark_guess", { p_date: today, p_name: "Bo", p_right: true }), "right category");
+  const right = async () => (await players(db)).filter((p) => p.today).map((p) => p.name).sort();
+  await refused(serve(db, today, "Baked cod", "Fish", "", " , "), "Enter the main ingredient");
+  await serve(db, today, "Baked cod", "Fish", "", "cod");
+  same(await right(), ["Anna"]);
+  await db.rpc(admin, "mark_guess", { p_date: today, p_name: "BO", p_right: true });
+  await db.rpc(admin, "mark_guess", { p_date: today, p_name: "Anna", p_right: false });
+  same(await right(), ["Bo"]);
+  same((await db.rpc(anyone, "get_highscore")).map((s) => [s.name, s.points]), [["Bo", 1]]);
+  await refused(db.rpc(admin, "mark_guess", { p_date: today, p_name: "Dan", p_right: true }), "right category");
+  await serve(db, today, "Baked cod", "Fish", "", "Cod, shrimp"); // forgets the marks
+  same(await right(), ["Anna", "Cim"]);
+  const [dish] = await find(db, { p_q: "shrimp" });
+  same([dish.name, dish.main, dish.words], ["Baked cod", "Cod, shrimp", ["cod", "shrimp"]]);
+});
+
+await test("points, streaks, highscore and history", async (db) => {
+  await guess(db, "Eve", "Fish"); // today is not revealed
+  same(await db.rpc(anyone, "get_highscore"), []);
+  for (const [d, g, a] of [["2026-03-02", "Fish", "Fish"], ["2026-03-03", "Fish", "Meat"],
+    ["2026-03-04", "Meat", "Meat"], ["2026-03-05", "Fish", "Fish"]]) {
+    await pastGuess(db, d, "Anna", g);
+    await serve(db, d, "Dish " + a, a);
+  }
+  await pastGuess(db, "2026-03-04", "Anna", "Fish"); // a second pick, still 1 point that day
+  await pastGuess(db, "2026-03-06", "Anna", "Fish"); // no dish entered, must not count
+  await pastGuess(db, "2026-03-05", "Bo", "Meat");
+  await pastGuess(db, "2026-03-04", "Cim", "Meat");
+  await pastGuess(db, "2026-03-04", "dan", "Meat");
+  await pastGuess(db, "2026-03-05", "Dan", "Meat");
+  same((await players(db)).map((p) => [p.name, p.points, p.hits, p.played, p.streak, p.guessed]),
+    [["Anna", 3, 3, 4, 2, false], ["Cim", 1, 1, 1, 1, false], ["Dan", 1, 1, 2, 0, false],
+      ["Bo", 0, 0, 1, 0, false], ["Eve", 0, 0, 0, 0, true]]);
+  same((await db.rpc(anyone, "get_highscore")).map((s) =>
+    [s.place, s.name, s.points, s.played, s.days.map((d) => [d.date, d.points])]), [
+    [1, "Anna", 3, 4, [["2026-03-05", 1], ["2026-03-04", 1], ["2026-03-02", 1]]],
+    [2, "Cim", 1, 1, [["2026-03-04", 1]]], [2, "Dan", 1, 2, [["2026-03-04", 1]]]]);
+  const history = (await db.rpc(admin, "get_history")).slice(1); // skip today
+  same(history.map((d) => d.date), ["2026-03-06", "2026-03-05", "2026-03-04", "2026-03-03", "2026-03-02"]);
+  same([history[0].dish, history[1].dish, history[1].guesses.map((g) => [g.name, g.points])],
+    [null, "Dish Fish", [["Anna", 1], ["Bo", 0], ["Dan", 0]]]);
+});
+
+await test("salmon search and counts", async (db) => {
+  await serve(db, "2026-01-05", "Salmon with dill sauce", "Fish", "potatoes");
+  await serve(db, "2026-07-07", "  salmon WITH dill   sauce ", "Fish", "Dill, summer,, dill");
+  await serve(db, "2026-07-08", "Teriyaki bowl", "Fish", "Salmon, rice");
+  await serve(db, "2026-07-09", "Köttbullar", "Meat");
+  same(await names(db, { p_q: "salmon" }), ["Salmon with dill sauce", "Teriyaki bowl"]);
+  same(await names(db, { p_q: " SALMON  rice" }), ["Teriyaki bowl"]);
+  same(await names(db, { p_q: "kött" }), ["Köttbullar"]);
+  same(await names(db, { p_category: "Meat" }), ["Köttbullar"]);
+  const top = (await find(db, { p_q: "salmon" }))[0];
+  same([top.times, top.words], [2, ["dill", "dish", "potatoes", "summer"]]);
+});
+
+await test("weekday, month and season", async (db) => {
+  for (const [d, weekday, month, season] of [["2025-12-02", "Tuesday", "December", "Winter"],
+    ["2026-02-26", "Thursday", "February", "Winter"], ["2026-03-02", "Monday", "March", "Spring"],
+    ["2026-06-01", "Monday", "June", "Summer"], ["2026-11-30", "Monday", "November", "Autumn"]]) {
+    await serve(db, d, "Soup", "Vegetable");
+    const l = (await db.rpc(admin, "get_day", { p_date: d })).lunch;
+    same([l.weekday, l.month, l.season], [weekday, month, season]);
+  }
+  same((await find(db, { p_season: "Winter" }))[0].times, 2);
+  same((await find(db, { p_season: "Winter", p_month: "December" }))[0].times, 1);
+  same(await find(db, { p_weekday: "Sunday" }), []);
+});
+
+await test("bad input, editing and deleting", async (db) => {
+  await serve(db, "2026-03-02", "Samlon", "Meat", "a");
+  await serve(db, "2026-03-03", "Stew", "Meat");
+  await refused(serve(db, "2026-03-04", "stew", "Fish"), "already saved as meat");
+  await refused(serve(db, "2026-03-04", " ", "Fish"), "Enter the dish");
+  await refused(serve(db, "2999-01-01", "Pie", "Meat"), "not happened yet");
+  same((await names(db, {})).length, 2);
+  const p_id = (await find(db, { p_q: "samlon" }))[0].id;
+  await db.rpc(admin, "edit_dish", { p_id, p_name: "Salmon", p_category: "Fish", p_words: "b" });
+  same((await find(db, { p_q: "salmon" }))[0].words, ["b"]);
+  await refused(db.rpc(admin, "edit_dish", { p_id, p_name: "STEW", p_category: "Fish", p_words: "" }),
+    "already a dish");
+  await refused(db.rpc(admin, "delete_dish", { p_id }), "has been served");
+  await db.rpc(admin, "remove_lunch", { p_date: "2026-03-02" });
+  await db.rpc(admin, "delete_dish", { p_id });
+  same(await names(db, {}), ["Stew"]);
+});
+
+out.textContent += failed ? `\n${failed} FAILED` : "\nAll passed";
+</script>
+</html>

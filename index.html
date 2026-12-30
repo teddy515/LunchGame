@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunch guess</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%231d5a52'/><circle cx='16' cy='16' r='10' fill='white'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<style>
+:root {
+  --page: #d3e4de; --tray: #1d5a52; --well: #2b6e65; --ink: #12302b; --quiet: #40605a;
+  --plate: #fff; --line: #a5c2b9; --mustard: #f4bd3a;
+  --Meat: #9a2b3e; --Fish: #1c5f93; --Vegetable: #3d7424;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1.0625rem/1.5 "Familjen Grotesk", system-ui, sans-serif; }
+main, header { max-width: 58rem; margin: 0 auto; padding: 0 1rem; }
+main { padding-bottom: 4rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding-top: 1rem; }
+header strong { font-size: 1.25rem; margin-right: auto; }
+h1 { font-size: clamp(1.9rem, 6vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.35rem; line-height: 1.25; margin: 0 0 .75rem; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; min-height: 2.75rem; padding: .4rem 1rem; border: 2px solid var(--tray); border-radius: .5rem; background: transparent; font-weight: 600; }
+button:hover { background: #ffffff80; }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--mustard); border-color: var(--mustard); }
+button.main:hover { background: #ffcf5c; }
+button.link { border: 0; padding: .2rem 0; min-height: 0; background: none; text-decoration: underline; text-underline-offset: .2em; }
+nav button { border-color: transparent; }
+nav button[aria-current] { border-color: transparent; border-radius: 0; box-shadow: inset 0 -3px var(--tray); }
+:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+input, select { width: 100%; min-height: 2.75rem; padding: .4rem .7rem; border: 2px solid var(--line); border-radius: .5rem; background: #fff; }
+label, legend { font-weight: 600; }
+label small, .quiet { font-weight: 400; font-size: 1rem; color: var(--quiet); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+form { display: grid; gap: 1rem; max-width: 34rem; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+.narrow { max-width: 24rem; margin-top: 3rem; }
+.narrow h1 { margin-bottom: 1.5rem; }
+
+.date { display: grid; gap: .75rem; margin: 2rem 0 1.25rem; }
+.date input { width: auto; }
+
+.tray { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30%, 11rem), 1fr)); gap: .75rem; padding: .75rem; background: var(--tray); border-radius: 2rem; }
+.well { background: var(--well); color: #fff; border-radius: 1.4rem; padding: 1rem .75rem; text-align: center; min-width: 0; }
+.well svg { display: block; width: min(100%, 11rem); margin: 0 auto .6rem; overflow: visible; }
+.well b { display: block; font-size: 1.2rem; line-height: 1.25; overflow-wrap: anywhere; }
+.well .state { font-weight: 600; }
+.well p { overflow-wrap: anywhere; }
+.well .total { margin-top: .4rem; }
+.well.guessed { background: var(--p); color: var(--ink); }
+.well.right { box-shadow: inset 0 0 0 5px #fff; }
+.tag { background: var(--p); border-radius: .5rem; padding: .05rem .5rem; margin-left: -.5rem; }
+.miss { opacity: .3; }
+.lifting .cloche { animation: lift .7s cubic-bezier(.3, 0, .2, 1) forwards; }
+@keyframes lift { to { transform: translateY(-70%) rotate(-14deg); opacity: 0; } }
+
+section { margin-top: 2rem; }
+.picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.pick { position: relative; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.pick span { display: grid; justify-items: center; padding: .5rem .25rem; border: 3px solid var(--line); border-radius: .75rem; background: #fff; color: var(--c); font-weight: 600; }
+.pick svg { width: 3.25rem; }
+.pick input:checked + span { background: var(--c); border-color: var(--c); color: #fff; }
+.pick input:focus-visible + span { outline: 3px solid #0b57d0; outline-offset: 2px; }
+
+.filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin: .75rem 0 1.25rem; }
+h1.top { margin: 2rem 0 1.25rem; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
+.lines { border-top: 2px solid var(--line); margin-top: .75rem; }
+.lines > li { display: grid; grid-template-columns: 3.25rem 1fr auto; gap: .25rem 1rem; align-items: center; padding: .75rem 0; border-bottom: 2px solid var(--line); }
+.lines svg { width: 3.25rem; }
+.lines b { font-size: 1.15rem; overflow-wrap: anywhere; }
+#scores > li { align-items: start; }
+.place { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--p); font-weight: 700; font-size: 1.35rem; }
+summary { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.words { display: flex; flex-wrap: wrap; gap: .1rem .8rem; }
+.words button { font-weight: 400; font-size: 1rem; }
+.end { text-align: right; }
+
+dialog { border: 0; border-radius: 1.25rem; padding: 1.5rem; width: min(36rem, calc(100vw - 2rem)); color: inherit; background: var(--page); }
+dialog::backdrop { background: #12302baa; }
+#served { max-height: 10rem; overflow: auto; margin-top: .25rem; }
+#message { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem); padding: .75rem 1.1rem; border-radius: .5rem; background: var(--ink); color: #fff; z-index: 5; }
+.error { color: #8d1c2f; font-weight: 600; white-space: pre-line; }
+[aria-invalid=true] { border-color: #8d1c2f; }
+
+@media (max-width: 40rem) {
+  .tray { gap: .4rem; padding: .4rem; border-radius: 1.4rem; margin: 0 -.5rem; }
+  .well { padding: .6rem .3rem; border-radius: 1.1rem; }
+  .well b { font-size: 1.05rem; }
+  .filters { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .lifting .cloche { animation-duration: 1ms; } }
+</style>
+</head>
+<body>
+<header id="top" hidden>
+  <strong>Lunch guess</strong>
+  <nav class="row">
+    <button data-view="guess">Guess</button>
+    <button data-view="highscore">Highscore</button>
+    <button data-view="history">History</button>
+    <button data-view="dishes">Dishes</button>
+    <button data-view="day" class="admin">Set lunch</button>
+    <button id="logout" class="admin">Log out</button>
+    <button id="admin">Admin</button>
+  </nav>
+</header>
+
+<main>
+  <div id="setup" class="narrow" hidden>
+    <h1>Connect the database</h1>
+    <p>Add your Supabase project URL and publishable key to config.js. The README has the steps.</p>
+  </div>
+
+  <div id="guess" hidden>
+    <h1 id="title" class="top">What’s for lunch?</h1>
+    <section id="today" hidden>
+      <h2 id="today-dish"></h2>
+      <p id="today-category"></p>
+    </section>
+    <p id="no-lunch" hidden>Lunch is served Monday to Thursday. You can guess again on Monday.</p>
+    <form id="guess-form" novalidate>
+      <label>Your name <input name="name" maxlength="30" autocomplete="nickname" required></label>
+      <fieldset>
+        <legend>Your guess</legend>
+        <div class="picks" data-picks="guess"></div>
+        <p class="quiet" style="margin-top:.5rem">Guess up to three dishes, one of each kind. Nobody else can have guessed the same dish today. Only one can be right, and it gives 1 point if you have the main ingredient.</p>
+      </fieldset>
+      <label data-dish="Meat" hidden>Which meat dish?
+        <input name="Meat" maxlength="120" autocomplete="off"></label>
+      <label data-dish="Fish" hidden>Which fish dish?
+        <input name="Fish" maxlength="120" autocomplete="off"></label>
+      <label data-dish="Vegetable" hidden>Which vegetable dish?
+        <input name="Vegetable" maxlength="120" autocomplete="off"></label>
+      <p class="error" role="alert" hidden></p>
+      <div><button class="main">Save guess</button></div>
+    </form>
+    <section>
+      <div class="tray" id="tray"></div>
+      <p id="empty" hidden>No guesses yet. Be the first today.</p>
+    </section>
+  </div>
+
+  <div id="highscore" hidden>
+    <h1 class="top">Highscore</h1>
+    <p id="no-scores" hidden>Nobody has guessed right yet. The first right guess lands here.</p>
+    <ol id="scores" class="lines"></ol>
+  </div>
+
+  <div id="login" class="narrow" hidden>
+    <h1>Admin</h1>
+    <form>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="error" role="alert" hidden></p>
+      <button class="main">Log in</button>
+    </form>
+  </div>
+
+  <div id="day" hidden>
+    <div class="date">
+      <h1 id="day-title"></h1>
+      <div class="row">
+        <button id="prev">Previous day</button>
+        <button id="next">Next day</button>
+        <button id="go-today">Today</button>
+        <input id="date" type="date" aria-label="Go to date" required>
+      </div>
+    </div>
+
+    <p id="closed" hidden>Lunch is only served Monday to Thursday.</p>
+    <form id="reveal">
+      <h2 style="margin:0">What was served?</h2>
+      <label>Dish <input name="name" list="known" maxlength="120" autocomplete="off" required></label>
+      <datalist id="known"></datalist>
+      <fieldset><legend>Category</legend><div class="picks" data-picks="category"></div></fieldset>
+      <label>Main ingredient <small>(separate with commas if several count)</small>
+        <input name="main" maxlength="120" autocomplete="off" required></label>
+      <p class="quiet" style="margin:0">A guess with this word in it gets the point. You can change who was right afterwards.</p>
+      <label>Search words <small>(optional, separate with commas)</small>
+        <input name="words" autocomplete="off"></label>
+      <div><button class="main">Reveal lunch</button></div>
+      <p class="quiet">This shows everyone’s guess and locks them.</p>
+    </form>
+
+    <div id="result" hidden>
+      <h2 id="dish"></h2>
+      <p id="facts"></p>
+      <p style="margin-top:1rem"><button id="undo">Remove this lunch</button></p>
+      <p class="quiet" style="margin-top:.5rem">Remove it to enter another dish. Today’s guesses open again until you do.</p>
+    </div>
+
+    <section>
+      <h2>Guesses</h2>
+      <p id="no-guesses">Nobody guessed this day.</p>
+      <ul id="guesses" class="lines"></ul>
+    </section>
+  </div>
+
+  <div id="history" hidden>
+    <h1 class="top">History</h1>
+    <p id="no-history" hidden>Nothing here yet. Days appear once someone guesses or a lunch is revealed.</p>
+    <ul id="days" class="lines"></ul>
+  </div>
+
+  <div id="dishes" hidden>
+    <h1 class="top">Dishes</h1>
+    <form id="search" style="max-width:none;display:block">
+      <label>Search <input name="p_q" type="search" autocomplete="off"></label>
+      <div class="filters">
+        <label>Category <select name="p_category"></select></label>
+        <label>Weekday <select name="p_weekday"></select></label>
+        <label>Month <select name="p_month"></select></label>
+        <label>Season <select name="p_season"></select></label>
+      </div>
+    </form>
+    <p id="summary" role="status"></p>
+    <ul id="list" class="lines"></ul>
+  </div>
+</main>
+
+<dialog id="edit" aria-labelledby="edit-title">
+  <h2 id="edit-title">Edit dish</h2>
+  <form>
+    <label>Dish <input name="name" maxlength="120" autocomplete="off" required></label>
+    <fieldset><legend>Category</legend><div class="picks" data-picks="category"></div></fieldset>
+    <label>Search words <small>(separate with commas)</small> <input name="words" autocomplete="off"></label>
+    <p class="quiet">Changing the category also corrects the points for days it was served.</p>
+    <div><b id="served-title"></b><ul id="served"></ul></div>
+    <p class="error" role="alert" hidden></p>
+    <div class="row">
+      <button class="main">Save changes</button>
+      <button type="button" id="cancel">Cancel</button>
+      <button type="button" id="delete">Delete dish</button>
+    </div>
+  </form>
+</dialog>
+<div id="message" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = (selector, root = document) => root.querySelector(selector);
+const CATEGORIES = ["Meat", "Fish", "Vegetable"];
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
+  "September", "October", "November", "December"];
+const SEASONS = ["Winter", "Spring", "Summer", "Autumn"];
+const { url, key, adminEmail } = window.LUNCH_CONFIG || {};
+
+// ---------- drawing ----------
+
+const FOOD = {
+  Meat: '<path d="M27 52c-4-17 12-30 29-26 15 3 24 14 20 27-3 10-13 8-21 13-11 7-25 0-28-14z" fill="#9a2b3e"/><path d="M35 50c-1-10 9-17 19-15 9 2 15 8 13 15-2 6-10 5-16 9-7 4-15-1-16-9z" fill="#c65b66"/><circle cx="55" cy="44" r="6" fill="#fff"/>',
+  Fish: '<path d="M22 50c10-17 34-20 48-3l11-10c-2 9-2 17 0 26l-11-10c-14 17-38 14-48-3z" fill="#1c5f93"/><path d="M42 39c5 7 5 15 0 22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="33" cy="47" r="3" fill="#fff"/>',
+  Vegetable: '<path d="M25 76c1-16 9-32 21-38 9 1 15 7 16 16-6 12-21 20-37 22z" fill="#e07b1f"/><path d="M39 50l8 7M33 61l6 5" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M52 44c-3-10 0-18 6-23 5 5 6 10 4 16 5-4 11-4 17-1-4 8-11 12-21 12z" fill="#3d7424"/>',
+};
+const PLATE = '<circle cx="50" cy="50" r="48" fill="#fff"/><circle cx="50" cy="50" r="36" fill="none" stroke="#cfdfd9" stroke-width="2"/>';
+const CLOCHE = '<g class="cloche"><path d="M6 74a44 44 0 0 1 88 0z" fill="#c3cfcc"/><path d="M18 66a33 33 0 0 1 22-25" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><rect x="1" y="72" width="98" height="8" rx="4" fill="#94a7a2"/><circle cx="50" cy="25" r="6" fill="#94a7a2"/></g>';
+
+// Only ever called with the constants above, never with typed text.
+function picture(inside) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = inside;
+  return svg;
+}
+
+// One dish fills the plate; two or three share it. With "right" given, the others fade.
+const SPOTS = { 1: [[50, 50, 1]], 2: [[33, 50, .58], [67, 50, .58]],
+  3: [[50, 34, .52], [33, 63, .52], [67, 63, .52]] };
+function plate(categories, covered, right) {
+  const list = [].concat(categories || []);
+  return picture(PLATE + list.map((c, i) => {
+    const [x, y, size] = SPOTS[list.length][i];
+    return `<g class="${right && c !== right ? "miss" : ""}" transform="translate(${x - 50 * size} ${y - 50 * size}) scale(${size})">${FOOD[c]}</g>`;
+  }).join("") + (covered ? CLOCHE : ""));
+}
+// Each person's own color. With more than eight people the colors start over.
+const COLORS = ["#f4bd3a", "#8fc7f7", "#f79a8a", "#c3aef5", "#a3dc7c", "#f7abd8", "#7edcd0", "#e0cda9"];
+function paint(node, color) {
+  node.style.setProperty("--p", COLORS[((color || 1) - 1) % COLORS.length]);
+  return node;
+}
+const pickText = (p) => p.category + (p.dish ? `: ${p.dish}` : "");
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((c) => c !== null));
+  return node;
+}
+
+let messageTimer;
+function say(text) {
+  $("#message").textContent = text;
+  $("#message").hidden = false;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => { $("#message").hidden = true; }, 5000);
+}
+function showError(form, text) {
+  const p = $(".error", form);
+  p.textContent = text || "";
+  p.hidden = !text;
+}
+
+// ---------- Supabase ----------
+
+const STORE = "lunch-session";
+const readSession = () => {
+  try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; }
+};
+let refreshing;
+
+async function send(path, body, token) {
+  let response;
+  try {
+    response = await fetch(url.replace(/\/+$/, "") + path, {
+      method: "POST",
+      headers: { apikey: key, "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}) },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw Error("Could not reach the database. Check your connection and try again.");
+  }
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { /* not JSON, handled below */ }
+  if (!response.ok) {
+    const error = Error((data && (data.message || data.msg)) || `The database answered with error ${response.status}.`);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function authenticate(kind, body) {
+  const s = await send("/auth/v1/token?grant_type=" + kind, body);
+  localStorage.setItem(STORE, JSON.stringify({
+    access: s.access_token, refresh: s.refresh_token, until: Date.now() + s.expires_in * 1000 }));
+}
+
+async function token() {
+  const s = readSession();
+  if (s && s.until - Date.now() > 60000) return s.access;
+  if (s) {
+    refreshing = refreshing || authenticate("refresh_token", { refresh_token: s.refresh })
+      .finally(() => { refreshing = null; });
+    try {
+      await refreshing;
+      return readSession().access;
+    } catch (e) {
+      if (!e.status || e.status >= 500) throw e; // offline: keep the login
+    }
+  }
+  signedOut();
+  throw Error("Log in again to continue.");
+}
+
+async function rpc(name, args = {}) {
+  try {
+    return await send("/rest/v1/rpc/" + name, args, await token());
+  } catch (e) {
+    if (e.status === 401) signedOut();
+    throw e;
+  }
+}
+
+// ---------- state ----------
+
+const pad = (n) => String(n).padStart(2, "0");
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const today = () => iso(new Date());
+const isLunchDay = (s) => { const n = parse(s).getDay(); return n >= 1 && n <= WEEKDAYS.length; };
+const move = (s, n) => { const d = parse(s); do d.setDate(d.getDate() + n); while (!isLunchDay(iso(d))); return iso(d); };
+const latest = () => isLunchDay(today()) ? today() : move(today(), -1); // today, or the last day with lunch
+const longDate = (s) => parse(s).toLocaleDateString("en-GB",
+  { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const ordinal = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
+
+// Marks this browser as the owner of the guesses made in it.
+let device = localStorage.getItem("lunch-device");
+if (!device) {
+  device = crypto.randomUUID();
+  localStorage.setItem("lunch-device", device);
+}
+
+let shown = "";      // the last drawn state, to avoid redrawing for nothing
+let lastToday = null;
+let current = today(); // the day the admin is looking at
+let known = [];      // all dishes, for suggestions
+let editing = null;
+
+const VIEWS = ["setup", "guess", "highscore", "login", "day", "history", "dishes"];
+function show(view) {
+  for (const id of VIEWS) $("#" + id).hidden = id !== view;
+  const loggedIn = Boolean(readSession());
+  $("#top").hidden = view === "setup";
+  $("#admin").hidden = loggedIn || view === "login";
+  document.querySelectorAll("nav .admin").forEach((b) => { b.hidden = !loggedIn; });
+  document.querySelectorAll("nav [data-view]").forEach((b) => {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+}
+function signedOut() {
+  localStorage.removeItem(STORE);
+  if ($("#edit").open) $("#edit").close();
+  show("login");
+}
+async function run(action, button) {
+  if (button) button.disabled = true;
+  try { await action(); return true; }
+  catch (e) { say(e.message); return false; }
+  finally { if (button) button.disabled = false; }
+}
+
+// ---------- guessing, open to everyone ----------
+
+const anyone = (name, args) => send("/rest/v1/rpc/" + name, args);
+
+async function loadToday() {
+  const state = await anyone("get_today", { p_device: device });
+  const text = JSON.stringify(state);
+  if (text === shown) return;
+  shown = text;
+  drawToday(state);
+  lastToday = state;
+}
+
+function drawToday({ date, lunch, players }) {
+  const justRevealed = lunch && lastToday && lastToday.date === date && !lastToday.lunch;
+  const f = $("#guess-form").elements;
+  if (!lastToday) {
+    // After a reload, put your saved guess back so changing it starts from there.
+    const name = f.name.value.trim().toLowerCase();
+    const saved = players.find((p) => p.mine && p.name.toLowerCase() === name);
+    if (saved && ![...f.guess].some((box) => box.checked)) fillGuess(saved.picks);
+  } else if (lastToday.date !== date) fillGuess([]);
+  const day = longDate(date).replace(/ \d{4}$/, "");
+  const open = isLunchDay(date);
+  $("#title").textContent = open ? `What’s for lunch on ${day}?` : `No lunch on ${day}`;
+  $("#no-lunch").hidden = open || Boolean(lunch);
+  $("#guess-form").hidden = !open || Boolean(lunch);
+  $("#today").hidden = !lunch;
+  if (lunch) {
+    $("#today-dish").textContent = lunch.dish;
+    $("#today-category").textContent = `${lunch.category}. Main ingredient: ${lunch.main}. Today’s guesses are locked.`;
+  }
+  $("#empty").hidden = players.length > 0 || !open;
+  $("#tray").hidden = !players.length;
+  $("#tray").replaceChildren(...players.map((p) => {
+    let state = p.guessed ? "Has guessed" : lunch ? "No guess" : open ? "No guess yet" : "";
+    let mark = "";
+    if (lunch && p.guessed) {
+      mark = p.today ? "right" : "wrong";
+      state = p.today ? "✓ Right, 1 point" : "✗ Wrong";
+    }
+    const covered = p.guessed && (!p.picks || (justRevealed && !p.mine));
+    return paint(el("div", { className: `well ${p.guessed ? "guessed" : ""} ${mark} ${justRevealed ? "lifting" : ""}` },
+      plate((p.picks || []).map((x) => x.category), covered, lunch && (p.today ? lunch.category : "none")),
+      el("b", {}, p.name),
+      el("p", { className: "state" }, state),
+      ...(p.picks || []).map((x) => el("p", {}, pickText(x))),
+      el("p", { className: "total" }, p.played ? plural(p.points, "point", "points") : "No points yet"),
+      p.streak > 1 ? el("p", {}, `${p.streak} in a row`) : null), p.color);
+  }));
+}
+
+function showDishFields() {
+  for (const box of $("#guess-form").elements.guess) $(`[data-dish=${box.value}]`).hidden = !box.checked;
+}
+function fillGuess(picks) {
+  const f = $("#guess-form").elements;
+  for (const box of f.guess) {
+    const pick = picks.find((p) => p.category === box.value);
+    box.checked = Boolean(pick);
+    f[box.value].value = pick ? pick.dish : "";
+  }
+  showDishFields();
+}
+$("#guess-form").onchange = showDishFields;
+// Shows every problem at once, one per line, and marks the fields they are about.
+function showProblems(text = "") {
+  const f = $("#guess-form").elements;
+  showError($("#guess-form"), text);
+  for (const c of CATEGORIES) f[c].ariaInvalid = String(text.split("\n").some((line) => line.startsWith(c + ":")));
+  f.name.ariaInvalid = String(/your name/.test(text));
+}
+
+$("#guess-form").onsubmit = (event) => {
+  event.preventDefault();
+  const f = event.target.elements;
+  const picked = [...f.guess].filter((box) => box.checked).map((box) => box.value);
+  showProblems();
+  run(async () => {
+    try {
+      await anyone("save_guess", { p_name: f.name.value, p_device: device,
+        p_guesses: Object.fromEntries(picked.map((c) => [c, f[c].value])) });
+      localStorage.setItem("lunch-name", f.name.value.trim());
+      say(`Saved: ${f.name.value.trim()} guesses ${picked.join(", ").toLowerCase()}.`);
+    } catch (e) {
+      showProblems(e.message);
+      await loadToday(); // lunch may just have been revealed, which hides the form
+      if (event.target.hidden) say(e.message);
+      return;
+    }
+    await loadToday();
+  }, $("button", event.target));
+};
+
+function openGuess() {
+  show("guess");
+  run(loadToday);
+}
+
+// ---------- highscore, open to everyone ----------
+
+const RECENT = 5; // dates shown before "Show earlier"
+async function loadHighscore() {
+  const scores = await anyone("get_highscore", {});
+  const line = (d) => el("li", {}, parse(d.date).toLocaleDateString("en-GB",
+    { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
+  $("#no-scores").hidden = scores.length > 0;
+  $("#scores").replaceChildren(...scores.map((s) => {
+    const earlier = s.days.slice(RECENT);
+    return el("li", {},
+      paint(el("span", { className: "place", ariaLabel: `Place ${s.place}` }, String(s.place)), s.color),
+      el("div", {},
+        el("b", {}, s.name),
+        el("p", {}, "Guessed right on"),
+        el("ul", { className: "quiet" }, ...s.days.slice(0, RECENT).map(line)),
+        earlier.length ? el("details", {},
+          el("summary", {}, `Show ${earlier.length} earlier`),
+          el("ul", { className: "quiet" }, ...earlier.map(line))) : null),
+      el("div", { className: "end" },
+        el("b", {}, plural(s.points, "point", "points"))));
+  }));
+}
+
+// ---------- admin: set the lunch ----------
+
+async function loadDay() {
+  const asked = current;
+  const day = await rpc("get_day", { p_date: asked });
+  if (asked !== current) return; // the admin has moved on to another day
+  const { lunch, guesses } = day;
+  if ($("#date").value !== asked) $("#reveal").reset();
+  $("#day-title").textContent = longDate(asked);
+  $("#date").value = asked;
+  $("#go-today").hidden = asked === latest();
+  $("#go-today").textContent = latest() === today() ? "Today" : "Latest lunch";
+  $("#next").disabled = asked >= latest();
+  $("#closed").hidden = Boolean(lunch) || isLunchDay(asked);
+  $("#reveal").hidden = Boolean(lunch) || asked > today() || !isLunchDay(asked);
+  $("#result").hidden = !lunch;
+  if (lunch) {
+    $("#dish").textContent = lunch.dish;
+    $("#facts").textContent = `${lunch.category}. Main ingredient: ${lunch.main}. Served ${plural(lunch.times, "time", "times")} in total. `
+      + `Saved under ${lunch.weekday}, ${lunch.month} and ${lunch.season.toLowerCase()}`
+      + (lunch.words.length ? `, with the search words ${lunch.words.join(", ")}.` : ".");
+  }
+  $("#no-guesses").hidden = guesses.length > 0;
+  $("#guesses").replaceChildren(...guesses.map((g) => el("li", {},
+    plate((g.picks || []).map((p) => p.category), !g.picks, lunch && (g.points ? lunch.category : "none")),
+    el("div", {}, paint(el("b", { className: "tag" }, g.name), g.color),
+      el("p", { className: "quiet" }, !g.picks ? "Hidden until you reveal lunch"
+        : g.points ? "Right, 1 point" : "Wrong"),
+      ...(g.picks || []).map((p) => el("p", {}, pickText(p)))),
+    el("div", { className: "end" },
+      // Only a pick in the lunch's own category can be right.
+      lunch && g.picks.some((p) => p.category === lunch.category)
+        ? el("button", { ariaLabel: `Mark ${g.name} ${g.points ? "wrong" : "right"}`, onclick: (event) =>
+          run(async () => {
+            await rpc("mark_guess", { p_date: asked, p_name: g.name, p_right: !g.points });
+            await loadDay();
+          }, event.target) }, g.points ? "Mark wrong" : "Mark right") : null,
+      el("p", {}, el("button", { className: "link", ariaLabel: `Remove the guess by ${g.name}`, onclick: () => {
+        if (!confirm(`Remove the guess by ${g.name} on ${longDate(asked)}?`)) return;
+        run(async () => { await rpc("remove_guess", { p_date: asked, p_name: g.name }); await loadDay(); });
+      } }, "Remove"))))));
+}
+
+async function loadKnown() {
+  known = await rpc("search_dishes");
+  $("#known").replaceChildren(...known.map((d) => el("option", { value: d.name })));
+}
+
+function openDay(date) {
+  current = date;
+  show("day");
+  run(async () => { await loadDay(); await loadKnown(); });
+}
+const step = (n) => openDay(move(current, n));
+
+const reveal = $("#reveal");
+reveal.elements.name.oninput = () => {
+  const typed = reveal.elements.name.value.trim().replace(/\s+/g, " ").toLowerCase();
+  const dish = known.find((d) => d.name.toLowerCase() === typed);
+  if (!dish) return;
+  reveal.elements.category.value = dish.category;
+  reveal.elements.main.value = dish.main;
+  reveal.elements.words.value = dish.words.join(", ");
+};
+reveal.onsubmit = (event) => {
+  event.preventDefault();
+  const f = reveal.elements;
+  run(async () => {
+    await rpc("save_lunch", { p_date: current, p_name: f.name.value, p_category: f.category.value,
+      p_main: f.main.value, p_words: f.words.value });
+    reveal.reset();
+    await loadDay();
+    scrollTo(0, 0);
+    await loadKnown();
+  }, $("button", reveal));
+};
+$("#undo").onclick = (event) => {
+  if (!confirm("Remove this lunch from the day? The dish itself stays saved.")) return;
+  run(async () => { await rpc("remove_lunch", { p_date: current }); await loadDay(); }, event.target);
+};
+$("#prev").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
+$("#go-today").onclick = () => openDay(latest());
+$("#date").onchange = (event) => { if (event.target.value) openDay(event.target.value); };
+
+// ---------- history, open to everyone. Only the admin can change a day ----------
+
+async function loadHistory() {
+  const days = await anyone("get_history", {});
+  $("#no-history").hidden = days.length > 0;
+  $("#days").replaceChildren(...days.map((d) => {
+    const right = d.guesses.filter((g) => g.points).map((g) => g.name);
+    const names = d.guesses.map((g) => g.name).join(", ");
+    let result = "Nobody guessed";
+    if (d.guesses.length) {
+      result = !d.dish ? `Guesses from ${names}`
+        : right.length ? `Guessed right: ${right.join(", ")}` : "Nobody guessed right";
+    }
+    return el("li", {},
+      plate(d.category),
+      el("div", {},
+        el("b", {}, d.dish || "No dish entered"),
+        el("p", { className: "quiet" }, longDate(d.date) + (d.season ? `, ${d.season.toLowerCase()}` : "")),
+        el("p", {}, result),
+        ...d.guesses.filter((g) => g.picks).map((g) =>
+          el("p", { className: "quiet" }, `${g.name} guessed ${g.picks.map((p) =>
+            p.category.toLowerCase() + (p.dish ? ` (${p.dish})` : "")).join(", ")}`))),
+      readSession() ? el("button", { className: "link", ariaLabel: `Open ${longDate(d.date)}`,
+        onclick: () => openDay(d.date) }, d.dish ? "Open" : "Set lunch") : null);
+  }));
+}
+
+// ---------- dishes, open to everyone. Only the admin can edit ----------
+
+let searchNumber = 0;
+async function search() {
+  const mine = ++searchNumber;
+  const args = Object.fromEntries(new FormData($("#search")));
+  const found = await anyone("search_dishes", args);
+  if (mine !== searchNumber) return; // a newer search is on its way
+  const total = found.reduce((sum, d) => sum + d.times, 0);
+  const filtered = Object.values(args).some((v) => v.trim());
+  $("#summary").textContent = found.length
+    ? `${plural(found.length, "dish", "dishes")}, served ${plural(total, "time", "times")}`
+      + (args.p_weekday || args.p_month || args.p_season ? " in the chosen period." : ".")
+    : filtered ? "Nothing matches. Try fewer words or another filter."
+      : "No dishes yet. They are saved here when a lunch is revealed.";
+  $("#list").replaceChildren(...found.map((d) => el("li", {},
+    plate(d.category),
+    el("div", {},
+      el("b", {}, d.name),
+      el("p", { className: "quiet" }, d.category + (d.served.length ? `, last on ${longDate(d.served[0].date)}` : "")),
+      el("div", { className: "words" }, ...d.words.map((w) =>
+        el("button", { className: "link", title: `Search for ${w}`, onclick: () => searchFor(w) }, w)))),
+    el("div", { className: "end" },
+      el("p", {}, plural(d.times, "time", "times")),
+      readSession() ? el("button", { className: "link", ariaLabel: `Edit ${d.name}`,
+        onclick: () => run(() => openEdit(d.id)) }, "Edit") : null))));
+}
+function searchFor(word) {
+  $("#search").elements.p_q.value = word;
+  run(search);
+}
+
+async function openEdit(id) {
+  // Fetched without filters, so that all dates are listed.
+  const dish = (await rpc("search_dishes")).find((d) => d.id === id);
+  if (!dish) throw Error("That dish no longer exists.");
+  editing = id;
+  const form = $("#edit form");
+  form.elements.name.value = dish.name;
+  form.elements.category.value = dish.category;
+  form.elements.words.value = dish.words.join(", ");
+  showError(form);
+  $("#served-title").textContent = `Served ${plural(dish.times, "time", "times")}`;
+  $("#served").replaceChildren(...dish.served.map((s) => el("li", {},
+    el("button", { type: "button", className: "link",
+      onclick: () => { $("#edit").close(); openDay(s.date); } }, longDate(s.date)),
+    `, ${s.season.toLowerCase()}`)));
+  $("#delete").hidden = dish.times > 0;
+  $("#edit").showModal();
+}
+
+let typing;
+$("#search").oninput = () => { clearTimeout(typing); typing = setTimeout(() => run(search), 200); };
+$("#search").onsubmit = (event) => { event.preventDefault(); run(search); };
+
+async function saveEdit(action) {
+  const form = $("#edit form");
+  showError(form);
+  try { await action(form.elements); $("#edit").close(); await search(); }
+  catch (e) { showError(form, e.message); }
+}
+$("#edit form").onsubmit = (event) => {
+  event.preventDefault();
+  saveEdit((f) => rpc("edit_dish", { p_id: editing, p_name: f.name.value,
+    p_category: f.category.value, p_words: f.words.value }));
+};
+$("#delete").onclick = () => {
+  if (confirm("Delete this dish for good?")) saveEdit(() => rpc("delete_dish", { p_id: editing }));
+};
+$("#cancel").onclick = () => $("#edit").close();
+
+// ---------- login and start ----------
+
+$("#login form").onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const button = $("button", form);
+  showError(form);
+  button.disabled = true;
+  try {
+    await authenticate("password", { email: adminEmail, password: form.elements.password.value });
+    form.reset();
+    openDay(latest());
+  } catch (e) {
+    showError(form, e.message === "Invalid login credentials" ? "Wrong password." : e.message);
+  } finally {
+    button.disabled = false;
+  }
+};
+$("#logout").onclick = () => {
+  const s = readSession();
+  localStorage.removeItem(STORE);
+  openGuess();
+  if (s) send("/auth/v1/logout?scope=local", {}, s.access).catch(() => {});
+};
+$("#admin").onclick = () => show("login");
+$("[data-view=guess]").onclick = openGuess;
+$("[data-view=highscore]").onclick = () => { show("highscore"); run(loadHighscore); };
+$("[data-view=day]").onclick = () => openDay(latest());
+$("[data-view=history]").onclick = () => { show("history"); run(loadHistory); };
+$("[data-view=dishes]").onclick = () => { show("dishes"); run(search); };
+
+document.querySelectorAll("[data-picks]").forEach((box) => {
+  box.append(...CATEGORIES.map((c) => {
+    const label = el("label", { className: "pick" },
+      el("input", box.dataset.picks === "guess" ? { type: "checkbox", name: "guess", value: c }
+        : { type: "radio", name: "category", value: c, required: true }),
+      el("span", {}, plate(c), c));
+    label.style.setProperty("--c", `var(--${c})`);
+    return label;
+  }));
+});
+for (const [name, options] of [["p_category", CATEGORIES], ["p_weekday", WEEKDAYS],
+  ["p_month", MONTHS], ["p_season", SEASONS]]) {
+  $("#search").elements[name].append(el("option", { value: "" }, "All"),
+    ...options.map((o) => el("option", { value: o }, o)));
+}
+$("#guess-form").elements.name.value = localStorage.getItem("lunch-name") || "";
+
+if (!url || !key) show("setup");
+else {
+  openGuess();
+  // Pick up what the others do, without disturbing a half-typed form.
+  const refresh = () => { if (!document.hidden && !$("#guess").hidden) loadToday().catch(() => {}); };
+  document.addEventListener("visibilitychange", refresh);
+  setInterval(refresh, 20000);
+}
+})();
+</script>
+</body>
+</html>

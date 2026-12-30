@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Loading</title>
+<p>Starting a throwaway database…</p>
+<script type="module">
+// Runs the real page against the fake database. The admin password is "lunch".
+// Reloading the page wipes everything. From Friday to Sunday it pretends to be Thursday,
+// so there is always a lunch to guess. Add ?date=2027-01-01 to try another day.
+import { start, users } from "./fake-supabase.js";
+
+const page = await (await fetch("../index.html", { cache: "no-store" })).text();
+const pad = (n) => String(n).padStart(2, "0");
+const now = new Date();
+const wanted = new URLSearchParams(location.search).get("date");
+const back = wanted ? Math.round((now - new Date(wanted + "T12:00")) / 864e5)
+  : { 5: 1, 6: 2, 0: 3 }[now.getDay()] || 0;
+const day = new Date(now - back * 864e5);
+const db = await start(`${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`);
+if (back) {
+  const Real = Date;
+  window.Date = class extends Real {
+    constructor(...args) { if (args.length) super(...args); else super(Real.now() - back * 864e5); }
+    static now() { return Real.now() - back * 864e5; }
+  };
+}
+const json = (status, body) => new Response(JSON.stringify(body), { status });
+const realFetch = window.fetch.bind(window);
+window.fake = db;
+window.fetch = async (url, options = {}) => {
+  const u = new URL(url, location.href);
+  if (u.host !== "fake.supabase.co") return realFetch(url, options);
+  const body = options.body ? JSON.parse(options.body) : {};
+  if (u.pathname === "/auth/v1/token") {
+    const user = users.find((x) => (x.email === body.email && body.password === "lunch")
+      || x.id === body.refresh_token);
+    return user
+      ? json(200, { access_token: user.id, refresh_token: user.id, expires_in: 3600 })
+      : json(400, { error_code: "invalid_credentials", msg: "Invalid login credentials" });
+  }
+  if (u.pathname === "/auth/v1/logout") return new Response(null, { status: 204 });
+  const id = (options.headers.Authorization || "").replace("Bearer ", "");
+  try {
+    return json(200, await db.rpc(users.find((x) => x.id === id) || null, u.pathname.split("/").pop(), body));
+  } catch (e) {
+    return json(400, { message: e.message });
+  }
+};
+document.open();
+document.write(page.replace('<script src="config.js"><\/script>',
+  '<script>window.LUNCH_CONFIG = { url: "https://fake.supabase.co", key: "test", adminEmail: "admin@example.com" }<\/script>'));
+document.close();
+</script>
+</html>
